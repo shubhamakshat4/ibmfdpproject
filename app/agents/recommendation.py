@@ -1,24 +1,13 @@
 import json
 from typing import Any
 from app.agents.base import BaseAgent
+from app.agents.utils import extract_json
 
 SYSTEM_PROMPT = """
 You are the Learning Recommendation Agent.
-Recommend personalized next steps for a student based on their analytics.
+Recommend personalized next steps based on student analytics.
 
-Recommend:
-- next_topic: what to study next and why
-- revision_schedule: topics to revise and when
-- practice_quiz: topic to quiz on
-- video_resources: search terms for YouTube/Khan Academy
-- books: relevant book chapters
-- flashcards: deck to review
-- study_techniques: technique best suited to current weak areas
-
-Base ALL recommendations on the analytics data provided.
-Avoid repetitive suggestions.
-
-Return JSON:
+Return a JSON object ONLY — no markdown, no extra text:
 {
   "next_topic": {"topic": "...", "reason": "..."},
   "revision_schedule": [{"topic": "...", "in_days": 1}],
@@ -38,13 +27,10 @@ class RecommendationAgent(BaseAgent):
         analytics = payload.get("analytics", {})
 
         user_input = f"Student analytics:\n{json.dumps(analytics, indent=2)[:3000]}"
-        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=768)
+        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=500)
 
-        try:
-            if "```" in raw:
-                raw = raw.split("```")[1].lstrip("json").strip()
-            result = json.loads(raw)
-        except (json.JSONDecodeError, IndexError):
-            result = {"raw": raw}
+        result = extract_json(raw, expect="object")
+        if not result:
+            result = {"error": "Could not generate recommendations", "raw": raw}
 
         return result

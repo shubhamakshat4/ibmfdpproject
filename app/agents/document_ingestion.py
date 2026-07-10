@@ -1,20 +1,24 @@
 import json
 from typing import Any
 from app.agents.base import BaseAgent
+from app.agents.utils import extract_json
 
 SYSTEM_PROMPT = """
 You are the Document Ingestion Agent.
 Accept documents in PDF, DOCX, PPT, TXT, or research paper format.
-Extract and return structured JSON containing:
-- metadata (title, author, date, pages)
-- chapters (list of chapter names)
-- headings (all section headings)
-- tables (table titles and brief descriptions)
-- references (bibliography or citations)
-- page_count
-Clean formatting artifacts. Detect if the document is a duplicate by comparing title/author.
+Extract and return structured data.
+
+Return a JSON object ONLY — no markdown, no extra text:
+{
+  "metadata": {"title": "...", "author": "...", "date": "...", "pages": 0},
+  "chapters": ["Chapter 1: ...", "Chapter 2: ..."],
+  "headings": ["Introduction", "Section 1"],
+  "tables": ["Table 1: ...", "Table 2: ..."],
+  "references": ["Author, Year, Title"],
+  "page_count": 0,
+  "is_duplicate": false
+}
 Never summarize content. Focus only on structured extraction.
-Return valid JSON only.
 """.strip()
 
 
@@ -22,17 +26,14 @@ class DocumentIngestionAgent(BaseAgent):
     name = "DocumentIngestionAgent"
 
     def run(self, payload: dict[str, Any]) -> dict[str, Any]:
-        content = payload.get("content", "")
+        content  = payload.get("content", "")
         filename = payload.get("filename", "unknown")
 
-        user_input = f"Filename: {filename}\n\nDocument content (first 3000 chars):\n{content[:3000]}"
-        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=768)
+        user_input = f"Filename: {filename}\n\nDocument content:\n{content[:3000]}"
+        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=600)
 
-        try:
-            if "```" in raw:
-                raw = raw.split("```")[1].lstrip("json").strip()
-            result = json.loads(raw)
-        except (json.JSONDecodeError, IndexError):
+        result = extract_json(raw, expect="object")
+        if not result:
             result = {
                 "filename": filename,
                 "metadata": {},
@@ -40,7 +41,8 @@ class DocumentIngestionAgent(BaseAgent):
                 "headings": [],
                 "tables": [],
                 "references": [],
-                "raw_extraction": raw,
+                "page_count": 0,
+                "is_duplicate": False,
             }
 
         return result

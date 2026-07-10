@@ -1,14 +1,13 @@
 import json
 from typing import Any
 from app.agents.base import BaseAgent
+from app.agents.utils import extract_json
 
 SYSTEM_PROMPT = """
 You are the Exam Prediction Agent.
-Analyze past papers, syllabus, topic frequency, and student performance to predict exam content.
+Analyze past papers, syllabus, and student performance to predict exam content.
 
-Return the most likely exam topics with confidence scores and reasoning.
-
-Return JSON:
+Return a JSON object ONLY — no markdown, no extra text:
 {
   "predicted_questions": [
     {
@@ -31,30 +30,26 @@ class ExamPredictionAgent(BaseAgent):
     name = "ExamPredictionAgent"
 
     def run(self, payload: dict[str, Any]) -> dict[str, Any]:
-        syllabus = payload.get("syllabus", [])
-        past_papers = payload.get("past_papers", "")
-        performance = payload.get("performance", {})
-        top_n = payload.get("top_n", self.settings.exam_prediction_top_topics)
+        syllabus     = payload.get("syllabus", [])
+        past_papers  = payload.get("past_papers", "")
+        performance  = payload.get("performance", {})
+        top_n        = payload.get("top_n", self.settings.exam_prediction_top_topics)
 
         user_input = (
             f"Syllabus: {syllabus}\n"
-            f"Past papers summary: {str(past_papers)[:2000]}\n"
+            f"Past papers: {str(past_papers)[:2000]}\n"
             f"Student performance: {performance}\n"
             f"Return top {top_n} predictions."
         )
-        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=1024)
+        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=700)
 
-        try:
-            if "```" in raw:
-                raw = raw.split("```")[1].lstrip("json").strip()
-            result = json.loads(raw)
-        except (json.JSONDecodeError, IndexError):
+        result = extract_json(raw, expect="object")
+        if not result:
             result = {
                 "predicted_questions": [],
                 "high_weight_chapters": [],
                 "frequently_asked_topics": [],
                 "study_recommendations": [],
-                "raw": raw,
             }
 
         return result

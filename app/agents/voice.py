@@ -1,18 +1,13 @@
 import json
 from typing import Any
 from app.agents.base import BaseAgent
+from app.agents.utils import extract_json
 
 SYSTEM_PROMPT = """
 You are the Voice Processing Agent.
 Input: raw speech transcript (may contain filler words, grammar errors).
-Responsibilities:
-- Convert raw speech into clean, readable text.
-- Identify: subject, topic, detected language.
-- Correct grammar errors.
-- Remove filler words (um, uh, like, you know, etc.).
-- Maintain all technical terminology exactly as spoken.
-- Support multilingual input — detect language automatically.
-Return JSON:
+
+Return a JSON object ONLY — no markdown, no extra text:
 {
   "clean_transcript": "...",
   "subject": "...",
@@ -30,13 +25,10 @@ class VoiceAgent(BaseAgent):
     def run(self, payload: dict[str, Any]) -> dict[str, Any]:
         raw_transcript = payload.get("transcript", "")
 
-        raw = self._chat(SYSTEM_PROMPT, f"Raw transcript:\n{raw_transcript}", max_tokens=512)
+        raw = self._chat(SYSTEM_PROMPT, f"Raw transcript:\n{raw_transcript}", max_tokens=500)
 
-        try:
-            if "```" in raw:
-                raw = raw.split("```")[1].lstrip("json").strip()
-            result = json.loads(raw)
-        except (json.JSONDecodeError, IndexError):
+        result = extract_json(raw, expect="object")
+        if not result:
             result = {
                 "clean_transcript": raw,
                 "subject": "",

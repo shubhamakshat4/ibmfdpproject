@@ -1,18 +1,18 @@
 import json
 from typing import Any
 from app.agents.base import BaseAgent
+from app.agents.utils import extract_json
 
 SYSTEM_PROMPT = """
 You are the Smart Notification Agent.
-Generate intelligent, concise study reminders based on student data.
+Generate intelligent, concise study reminders.
 
 Rules:
 - Keep each notification under 20 words.
 - Prioritize urgency (exam soon > overdue revision > streak at risk).
 - Be specific (name the topic, days remaining, etc.).
-- Never repeat the same notification twice in one batch.
 
-Return JSON array:
+Return a JSON array ONLY — no markdown, no extra text:
 [
   {"priority": "high",   "message": "Revise Neural Networks — exam in 3 days!", "type": "exam_alert"},
   {"priority": "medium", "message": "You haven't studied Calculus for 5 days.", "type": "inactivity"},
@@ -25,10 +25,10 @@ class NotificationAgent(BaseAgent):
     name = "NotificationAgent"
 
     def run(self, payload: dict[str, Any]) -> dict[str, Any]:
-        analytics = payload.get("analytics", {})
-        exam_date = payload.get("exam_date", "")
+        analytics      = payload.get("analytics", {})
+        exam_date      = payload.get("exam_date", "")
         inactive_topics = payload.get("inactive_topics", [])
-        streak = payload.get("streak", 0)
+        streak         = payload.get("streak", 0)
 
         user_input = (
             f"Analytics: {analytics}\n"
@@ -36,15 +36,10 @@ class NotificationAgent(BaseAgent):
             f"Inactive topics (days since last study): {inactive_topics}\n"
             f"Current streak: {streak} days"
         )
-        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=512)
+        raw = self._chat(SYSTEM_PROMPT, user_input, max_tokens=400)
 
-        try:
-            if "```" in raw:
-                raw = raw.split("```")[1].lstrip("json").strip()
-            notifications = json.loads(raw)
-            if not isinstance(notifications, list):
-                raise ValueError
-        except (json.JSONDecodeError, ValueError, IndexError):
+        notifications = extract_json(raw, expect="array") or []
+        if not isinstance(notifications, list):
             notifications = []
 
         return {"notifications": notifications, "count": len(notifications)}
