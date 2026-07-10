@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartStudyGenerator</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system,"Segoe UI",system-ui,sans-serif; font-size: 14px; line-height: 1.6; background: #f0f2f5; color: #1f2328; min-height: 100vh; }
+
+  .shell { display: flex; min-height: 100vh; }
+  .sidebar { width: 220px; background: #1c2333; color: #cdd5df; flex-shrink: 0; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; overflow-y: auto; }
+  .sidebar-logo { padding: 20px 16px 12px; border-bottom: 1px solid #2d3748; }
+  .sidebar-logo h1 { font-size: 15px; font-weight: 700; color: #fff; }
+  .sidebar-logo p  { font-size: 11px; color: #718096; margin-top: 2px; }
+  .nav-group { padding: 8px 0; border-bottom: 1px solid #2d3748; }
+  .nav-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #4a5568; padding: 4px 16px; }
+  .nav-item { display: flex; align-items: center; gap: 8px; padding: 7px 16px; cursor: pointer; font-size: 13px; color: #a0aec0; border-left: 3px solid transparent; }
+  .nav-item:hover { background: #2d3748; color: #e2e8f0; }
+  .nav-item.active { background: #2d3748; color: #fff; border-left-color: #3b82d4; }
+  .nav-icon { font-size: 15px; width: 18px; text-align: center; }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #48bb78; margin-left: auto; flex-shrink: 0; }
+
+  .main { flex: 1; margin-left: 220px; display: flex; flex-direction: column; }
+  .topbar { background: #fff; border-bottom: 1px solid #e5e7eb; padding: 0 24px; height: 52px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; }
+  .topbar-title { font-size: 16px; font-weight: 600; }
+  .server-badge { font-size: 11px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; padding: 3px 10px; border-radius: 20px; }
+  .server-badge.err { background: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+  .content { padding: 24px; }
+
+  .panel { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+  .panel-title { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .panel-title .icon { font-size: 18px; }
+
+  label { display: block; font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 4px; margin-top: 12px; }
+  label:first-child { margin-top: 0; }
+  textarea, input, select { width: 100%; border: 1px solid #d1d5db; border-radius: 6px; padding: 8px 10px; font-size: 13px; font-family: inherit; background: #fff; color: #1f2328; outline: none; transition: border .15s; }
+  textarea:focus, input:focus, select:focus { border-color: #3b82d4; }
+  textarea { resize: vertical; min-height: 90px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-top: 12px; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; border: none; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-primary { background: #3b82d4; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #2563eb; }
+  .btn-stream  { background: #7c5cd8; color: #fff; }
+  .btn-stream:hover:not(:disabled) { background: #6d28d9; }
+  .btn-clear   { background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; }
+  .btn-row { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+
+  .output-box { margin-top: 14px; background: #0d1117; color: #e6edf3; border-radius: 6px; padding: 14px; font-size: 13px; font-family: "Consolas","Fira Mono",monospace; white-space: pre-wrap; word-break: break-word; min-height: 60px; max-height: 480px; overflow-y: auto; line-height: 1.5; }
+  .output-box.plain { background: #f7f8fa; color: #1f2328; font-family: -apple-system,"Segoe UI",system-ui,sans-serif; font-size: 14px; }
+  .output-box .loading { color: #58a6ff; }
+  .output-box .error   { color: #ff7b72; }
+
+  .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; margin-right: 4px; }
+  .tag-blue   { background: #dbeafe; color: #1d4ed8; }
+  .tag-purple { background: #ede9fe; color: #6d28d9; }
+
+  .agent-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(170px,1fr)); gap: 12px; }
+  .agent-card { background: #f7f8fa; border: 1px solid #e5e7eb; border-radius: 8px; padding: 14px; cursor: pointer; }
+  .agent-card:hover { border-color: #3b82d4; background: #eff6ff; }
+  .agent-card .ac-icon { font-size: 24px; margin-bottom: 6px; }
+  .agent-card .ac-name { font-size: 12px; font-weight: 600; }
+  .agent-card .ac-desc { font-size: 11px; color: #57606a; margin-top: 3px; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="shell">
+
+<aside class="sidebar">
+  <div class="sidebar-logo">
+    <h1>SmartStudy</h1>
+    <p>17-Agent AI System</p>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">Overview</div>
+    <div class="nav-item active" onclick="showPage('home')" id="nav-home"><span class="nav-icon">🏠</span> Dashboard</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">Ingestion</div>
+    <div class="nav-item" onclick="showPage('ingest')"  id="nav-ingest"><span class="nav-icon">📄</span> Document</div>
+    <div class="nav-item" onclick="showPage('ocr')"     id="nav-ocr"><span class="nav-icon">🔍</span> OCR</div>
+    <div class="nav-item" onclick="showPage('voice')"   id="nav-voice"><span class="nav-icon">🎙️</span> Voice</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">Knowledge</div>
+    <div class="nav-item" onclick="showPage('fusion')"  id="nav-fusion"><span class="nav-icon">🔗</span> Knowledge Fusion</div>
+    <div class="nav-item" onclick="showPage('rag')"     id="nav-rag"><span class="nav-icon">🧠</span> RAG Retrieval</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">Study Material</div>
+    <div class="nav-item" onclick="showPage('summarize')"   id="nav-summarize"><span class="nav-icon">📝</span> Summarize</div>
+    <div class="nav-item" onclick="showPage('flashcards')"  id="nav-flashcards"><span class="nav-icon">🃏</span> Flashcards</div>
+    <div class="nav-item" onclick="showPage('conceptmap')"  id="nav-conceptmap"><span class="nav-icon">🗺️</span> Concept Map</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">Assessment</div>
+    <div class="nav-item" onclick="showPage('quiz')"    id="nav-quiz"><span class="nav-icon">❓</span> Quiz Generator</div>
+    <div class="nav-item" onclick="showPage('planner')" id="nav-planner"><span class="nav-icon">📅</span> Study Planner</div>
+    <div class="nav-item" onclick="showPage('exam')"    id="nav-exam"><span class="nav-icon">🎯</span> Exam Prediction</div>
+  </div>
+  <div class="nav-group">
+    <div class="nav-label">Analytics</div>
+    <div class="nav-item" onclick="showPage('progress')"  id="nav-progress"><span class="nav-icon">📊</span> Progress</div>
+    <div class="nav-item" onclick="showPage('dbagent')"   id="nav-dbagent"><span class="nav-icon">📈</span> Dashboard</div>
+    <div class="nav-item" onclick="showPage('tutor')"     id="nav-tutor"><span class="nav-icon">🤖</span> AI Tutor <span class="status-dot" style="margin-left:auto"></span></div>
+    <div class="nav-item" onclick="showPage('recommend')" id="nav-recommend"><span class="nav-icon">💡</span> Recommend</div>
+    <div class="nav-item" onclick="showPage('notify')"    id="nav-notify"><span class="nav-icon">🔔</span> Notifications</div>
+    <div class="nav-item" onclick="showPage('orch')"      id="nav-orch"><span class="nav-icon">⚡</span> Orchestrator</div>
+  </div>
+</aside>
+
+<div class="main">
+  <div class="topbar">
+    <span class="topbar-title" id="page-title">Dashboard</span>
+    <span class="server-badge" id="server-badge">⏳ Checking…</span>
+  </div>
+
+  <div class="content">
+
+    <!-- HOME -->
+    <div id="page-home">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">⚡</span> 17-Agent System — Quick Launch</div>
+        <div class="agent-grid">
+          <div class="agent-card" onclick="showPage('ingest')"><div class="ac-icon">📄</div><div class="ac-name">Doc Ingestion</div><div class="ac-desc">PDF, DOCX, TXT extraction</div></div>
+          <div class="agent-card" onclick="showPage('ocr')"><div class="ac-icon">🔍</div><div class="ac-name">OCR Agent</div><div class="ac-desc">Clean handwritten notes</div></div>
+          <div class="agent-card" onclick="showPage('voice')"><div class="ac-icon">🎙️</div><div class="ac-name">Voice Agent</div><div class="ac-desc">Clean speech transcripts</div></div>
+          <div class="agent-card" onclick="showPage('fusion')"><div class="ac-icon">🔗</div><div class="ac-name">Knowledge Fusion</div><div class="ac-desc">Merge multiple sources</div></div>
+          <div class="agent-card" onclick="showPage('rag')"><div class="ac-icon">🧠</div><div class="ac-name">RAG Retrieval</div><div class="ac-desc">Semantic search over chunks</div></div>
+          <div class="agent-card" onclick="showPage('summarize')"><div class="ac-icon">📝</div><div class="ac-name">Summarize</div><div class="ac-desc">Chapter &amp; revision notes</div></div>
+          <div class="agent-card" onclick="showPage('flashcards')"><div class="ac-icon">🃏</div><div class="ac-name">Flashcards</div><div class="ac-desc">Active recall cards</div></div>
+          <div class="agent-card" onclick="showPage('conceptmap')"><div class="ac-icon">🗺️</div><div class="ac-name">Concept Map</div><div class="ac-desc">Hierarchical topic graph</div></div>
+          <div class="agent-card" onclick="showPage('quiz')"><div class="ac-icon">❓</div><div class="ac-name">Quiz Generator</div><div class="ac-desc">MCQ, T/F, Fill-blank</div></div>
+          <div class="agent-card" onclick="showPage('planner')"><div class="ac-icon">📅</div><div class="ac-name">Study Planner</div><div class="ac-desc">Daily schedule + Pomodoro</div></div>
+          <div class="agent-card" onclick="showPage('exam')"><div class="ac-icon">🎯</div><div class="ac-name">Exam Prediction</div><div class="ac-desc">High-weight topic forecast</div></div>
+          <div class="agent-card" onclick="showPage('progress')"><div class="ac-icon">📊</div><div class="ac-name">Analytics</div><div class="ac-desc">Strengths &amp; weaknesses</div></div>
+          <div class="agent-card" onclick="showPage('dbagent')"><div class="ac-icon">📈</div><div class="ac-name">Dashboard</div><div class="ac-desc">Chart configurations</div></div>
+          <div class="agent-card" onclick="showPage('tutor')"><div class="ac-icon">🤖</div><div class="ac-name">AI Tutor</div><div class="ac-desc">Streamed explanations</div></div>
+          <div class="agent-card" onclick="showPage('recommend')"><div class="ac-icon">💡</div><div class="ac-name">Recommend</div><div class="ac-desc">Next topic &amp; techniques</div></div>
+          <div class="agent-card" onclick="showPage('notify')"><div class="ac-icon">🔔</div><div class="ac-name">Notifications</div><div class="ac-desc">Smart study reminders</div></div>
+          <div class="agent-card" onclick="showPage('orch')"><div class="ac-icon">⚡</div><div class="ac-name">Orchestrator</div><div class="ac-desc">Routes all agent tasks</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI TUTOR -->
+    <div id="page-tutor" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🤖</span> AI Tutor Agent <span class="tag tag-purple">STREAMING</span></div>
+        <label>Your Question</label>
+        <textarea id="tutor-q" rows="3" placeholder="e.g. Explain gradient descent in simple terms…"></textarea>
+        <div class="row-2">
+          <div><label>Mode</label><select id="tutor-mode"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="expert">Expert</option></select></div>
+          <div><label>Context / Notes (optional)</label><input id="tutor-ctx" type="text" placeholder="Paste relevant notes…"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-stream" onclick="runStream('/analytics/tutor/stream',{question:g('tutor-q'),mode:g('tutor-mode'),context:g('tutor-ctx')},'tutor-out')">▶ Stream Answer</button>
+          <button class="btn btn-primary" onclick="runJSON('/analytics/tutor',{question:g('tutor-q'),mode:g('tutor-mode'),context:g('tutor-ctx')},'tutor-out')">📋 Get JSON</button>
+          <button class="btn btn-clear" onclick="clr('tutor-out')">Clear</button>
+        </div>
+        <div class="output-box plain" id="tutor-out">Stream output will appear here in real time…</div>
+      </div>
+    </div>
+
+    <!-- SUMMARIZE -->
+    <div id="page-summarize" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📝</span> Summarization Agent <span class="tag tag-purple">STREAMING</span></div>
+        <label>Content / Notes</label>
+        <textarea id="sum-content" rows="5" placeholder="Paste your notes, chapter text, or lecture content…"></textarea>
+        <div class="row-2">
+          <div><label>Topic</label><input id="sum-topic" type="text" value="General"></div>
+          <div><label>Mode</label><select id="sum-mode"><option value="beginner">Beginner</option><option value="advanced">Advanced</option></select></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-stream" onclick="runStream('/study/summarize/stream',{content:g('sum-content'),topic:g('sum-topic'),mode:g('sum-mode')},'sum-out')">▶ Stream Summary</button>
+          <button class="btn btn-primary" onclick="runJSON('/study/summarize',{content:g('sum-content'),topic:g('sum-topic'),mode:g('sum-mode')},'sum-out')">📋 Get JSON</button>
+          <button class="btn btn-clear" onclick="clr('sum-out')">Clear</button>
+        </div>
+        <div class="output-box plain" id="sum-out">Summary will stream here…</div>
+      </div>
+    </div>
+
+    <!-- FLASHCARDS -->
+    <div id="page-flashcards" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🃏</span> Flashcard Agent</div>
+        <label>Content</label>
+        <textarea id="fc-content" rows="4" placeholder="Paste content to generate flashcards from…"></textarea>
+        <div class="row-2">
+          <div><label>Topic</label><input id="fc-topic" type="text" value="General"></div>
+          <div><label>Max Cards</label><input id="fc-max" type="number" value="10" min="1" max="30"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/study/flashcards',{content:g('fc-content'),topic:g('fc-topic'),max_cards:+g('fc-max')},'fc-out')">Generate Flashcards</button>
+          <button class="btn btn-clear" onclick="clr('fc-out')">Clear</button>
+        </div>
+        <div class="output-box" id="fc-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- CONCEPT MAP -->
+    <div id="page-conceptmap" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🗺️</span> Concept Map Agent</div>
+        <label>Content</label>
+        <textarea id="cm-content" rows="4" placeholder="Paste content to map…"></textarea>
+        <div class="row-2"><div><label>Topic</label><input id="cm-topic" type="text" value="General"></div></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/study/concept-map',{content:g('cm-content'),topic:g('cm-topic')},'cm-out')">Generate Map</button>
+          <button class="btn btn-clear" onclick="clr('cm-out')">Clear</button>
+        </div>
+        <div class="output-box" id="cm-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- QUIZ -->
+    <div id="page-quiz" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">❓</span> Quiz Generator Agent</div>
+        <label>Content</label>
+        <textarea id="qz-content" rows="4" placeholder="Paste chapter or notes to quiz on…"></textarea>
+        <div class="row-2">
+          <div><label>Topic</label><input id="qz-topic" type="text" value="General"></div>
+          <div><label>Difficulty</label><select id="qz-diff"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
+        </div>
+        <div class="row-3">
+          <div><label>MCQ</label><input id="qz-mcq" type="number" value="5" min="0" max="20"></div>
+          <div><label>True/False</label><input id="qz-tf" type="number" value="3" min="0" max="10"></div>
+          <div><label>Fill Blank</label><input id="qz-fb" type="number" value="2" min="0" max="10"></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/assessment/quiz',{content:g('qz-content'),topic:g('qz-topic'),difficulty:g('qz-diff'),mcq_count:+g('qz-mcq'),true_false_count:+g('qz-tf'),fill_blank_count:+g('qz-fb'),short_answer_count:1,long_answer_count:1},'qz-out')">Generate Quiz</button>
+          <button class="btn btn-clear" onclick="clr('qz-out')">Clear</button>
+        </div>
+        <div class="output-box" id="qz-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- STUDY PLANNER -->
+    <div id="page-planner" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📅</span> Study Planner Agent</div>
+        <label>Syllabus Topics (comma-separated)</label>
+        <input id="pl-syllabus" type="text" placeholder="Algebra, Calculus, Statistics">
+        <div class="row-2">
+          <div><label>Exam Date</label><input id="pl-date" type="date"></div>
+          <div><label>Daily Hours</label><input id="pl-hours" type="number" value="4" min="1" max="12"></div>
+        </div>
+        <label>Weak Topics (comma-separated)</label>
+        <input id="pl-weak" type="text" placeholder="Integration, Probability">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/assessment/study-plan',{syllabus:csv('pl-syllabus'),exam_date:g('pl-date'),daily_hours:+g('pl-hours'),weak_topics:csv('pl-weak'),quiz_scores:{}},'pl-out')">Generate Plan</button>
+          <button class="btn btn-clear" onclick="clr('pl-out')">Clear</button>
+        </div>
+        <div class="output-box" id="pl-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- EXAM PREDICTION -->
+    <div id="page-exam" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🎯</span> Exam Prediction Agent</div>
+        <label>Syllabus Topics (comma-separated)</label>
+        <input id="ep-syllabus" type="text" placeholder="Mechanics, Thermodynamics, Optics">
+        <label>Past Paper Summary</label>
+        <textarea id="ep-papers" rows="3" placeholder="e.g. Newton's laws in 4 of last 5 papers. Thermodynamics in 3…"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/assessment/exam-prediction',{syllabus:csv('ep-syllabus'),past_papers:g('ep-papers'),performance:{},top_n:8},'ep-out')">Predict Exam</button>
+          <button class="btn btn-clear" onclick="clr('ep-out')">Clear</button>
+        </div>
+        <div class="output-box" id="ep-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- DOC INGESTION -->
+    <div id="page-ingest" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📄</span> Document Ingestion Agent</div>
+        <label>Document Content (paste text from PDF/DOCX/TXT)</label>
+        <textarea id="di-content" rows="6" placeholder="Paste the raw text content of your document here…"></textarea>
+        <label>Filename</label>
+        <input id="di-filename" type="text" value="document.pdf">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/ingest/document',{content:g('di-content'),filename:g('di-filename')},'di-out')">Extract Structure</button>
+          <button class="btn btn-clear" onclick="clr('di-out')">Clear</button>
+        </div>
+        <div class="output-box" id="di-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- OCR -->
+    <div id="page-ocr" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🔍</span> OCR Agent</div>
+        <label>Raw OCR / Handwritten Text</label>
+        <textarea id="ocr-raw" rows="6" placeholder="Paste raw OCR text with errors, equations, etc…"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/ingest/ocr',{raw_text:g('ocr-raw')},'ocr-out')">Clean OCR Text</button>
+          <button class="btn btn-clear" onclick="clr('ocr-out')">Clear</button>
+        </div>
+        <div class="output-box" id="ocr-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- VOICE -->
+    <div id="page-voice" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🎙️</span> Voice Processing Agent</div>
+        <label>Raw Speech Transcript</label>
+        <textarea id="vc-raw" rows="5" placeholder="e.g. um so today we're gonna like talk about uh neural networks right…"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/ingest/voice',{transcript:g('vc-raw')},'vc-out')">Clean Transcript</button>
+          <button class="btn btn-clear" onclick="clr('vc-out')">Clear</button>
+        </div>
+        <div class="output-box" id="vc-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- KNOWLEDGE FUSION -->
+    <div id="page-fusion" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🔗</span> Knowledge Fusion Agent</div>
+        <label>Source 1</label>
+        <textarea id="kf-s1" rows="3" placeholder="Paste first source…"></textarea>
+        <label>Source 2</label>
+        <textarea id="kf-s2" rows="3" placeholder="Paste second source…"></textarea>
+        <label>Source 3 (optional)</label>
+        <textarea id="kf-s3" rows="2" placeholder="Optional…"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/knowledge/fuse',{sources:[g('kf-s1'),g('kf-s2'),g('kf-s3')].filter(Boolean)},'kf-out')">Fuse Knowledge</button>
+          <button class="btn btn-clear" onclick="clr('kf-out')">Clear</button>
+        </div>
+        <div class="output-box" id="kf-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- RAG -->
+    <div id="page-rag" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🧠</span> RAG Retrieval Agent</div>
+        <label>Query</label>
+        <input id="rag-q" type="text" placeholder="e.g. What is the formula for kinetic energy?">
+        <label>Knowledge Chunks (one per line)</label>
+        <textarea id="rag-chunks" rows="5" placeholder="Each line = one chunk of knowledge…"></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/knowledge/retrieve',{query:g('rag-q'),chunks:g('rag-chunks').split('\n').filter(Boolean),top_k:5},'rag-out')">Retrieve</button>
+          <button class="btn btn-clear" onclick="clr('rag-out')">Clear</button>
+        </div>
+        <div class="output-box" id="rag-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- PROGRESS -->
+    <div id="page-progress" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📊</span> Progress Analytics Agent</div>
+        <label>Quiz Scores — JSON format: {"Topic": score}</label>
+        <textarea id="pr-scores" rows="3" placeholder='{"Algebra": 72, "Calculus": 55, "Statistics": 88}'></textarea>
+        <label>Completed Chapters (comma-separated)</label>
+        <input id="pr-chapters" type="text" placeholder="Chapter 1, Chapter 2, Chapter 3">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runAnalytics()">Analyse Progress</button>
+          <button class="btn btn-clear" onclick="clr('pr-out')">Clear</button>
+        </div>
+        <div class="output-box" id="pr-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- DASHBOARD AGENT -->
+    <div id="page-dbagent" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">📈</span> Dashboard Agent</div>
+        <label>Quiz Scores — JSON format: {"Topic": score}</label>
+        <textarea id="db-scores" rows="3" placeholder='{"Algebra": 72, "Calculus": 55, "Statistics": 88}'></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runDashboard()">Generate Dashboard Config</button>
+          <button class="btn btn-clear" onclick="clr('db-out')">Clear</button>
+        </div>
+        <div class="output-box" id="db-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- RECOMMENDATIONS -->
+    <div id="page-recommend" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">💡</span> Recommendation Agent</div>
+        <label>Quiz Scores — JSON format: {"Topic": score}</label>
+        <textarea id="rc-scores" rows="3" placeholder='{"Algebra": 72, "Calculus": 55, "Statistics": 88}'></textarea>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runRecommend()">Get Recommendations</button>
+          <button class="btn btn-clear" onclick="clr('rc-out')">Clear</button>
+        </div>
+        <div class="output-box" id="rc-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- NOTIFICATIONS -->
+    <div id="page-notify" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">🔔</span> Notification Agent</div>
+        <div class="row-2">
+          <div><label>Exam Date</label><input id="nt-date" type="date"></div>
+          <div><label>Current Streak (days)</label><input id="nt-streak" type="number" value="3" min="0"></div>
+        </div>
+        <label>Inactive Topics — format: Topic:days (comma-separated)</label>
+        <input id="nt-inactive" type="text" placeholder="Calculus:5, Optics:3, Probability:7">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runNotify()">Generate Notifications</button>
+          <button class="btn btn-clear" onclick="clr('nt-out')">Clear</button>
+        </div>
+        <div class="output-box" id="nt-out">Output will appear here…</div>
+      </div>
+    </div>
+
+    <!-- ORCHESTRATOR -->
+    <div id="page-orch" class="hidden">
+      <div class="panel">
+        <div class="panel-title"><span class="icon">⚡</span> Orchestrator Agent</div>
+        <label>Your Request</label>
+        <textarea id="orch-msg" rows="3" placeholder="e.g. I just uploaded my Physics notes. Generate a summary, flashcards, and a quiz."></textarea>
+        <label>Context (optional)</label>
+        <input id="orch-ctx" type="text" placeholder="e.g. Exam in 5 days, weak in Optics">
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="runJSON('/orchestrator/run',{message:g('orch-msg'),context:g('orch-ctx')},'orch-out')">Run Orchestrator</button>
+          <button class="btn btn-clear" onclick="clr('orch-out')">Clear</button>
+        </div>
+        <div class="output-box" id="orch-out">Output will appear here…</div>
+      </div>
+    </div>
+
+  </div><!-- /content -->
+</div><!-- /main -->
+</div><!-- /shell -->
+
+<script>
+const PAGES = ['home','ingest','ocr','voice','fusion','rag','summarize','flashcards',
+               'conceptmap','quiz','planner','exam','progress','dbagent',
+               'tutor','recommend','notify','orch'];
+const TITLES = {
+  home:'Dashboard', ingest:'Document Ingestion', ocr:'OCR Agent',
+  voice:'Voice Processing', fusion:'Knowledge Fusion', rag:'RAG Retrieval',
+  summarize:'Summarization', flashcards:'Flashcard Generator', conceptmap:'Concept Map',
+  quiz:'Quiz Generator', planner:'Study Planner', exam:'Exam Prediction',
+  progress:'Progress Analytics', dbagent:'Dashboard Agent', tutor:'AI Tutor',
+  recommend:'Recommendations', notify:'Notifications', orch:'Orchestrator'
+};
+
+function showPage(id) {
+  PAGES.forEach(p => {
+    const el = document.getElementById('page-'+p);
+    if (el) el.classList.toggle('hidden', p !== id);
+    const nav = document.getElementById('nav-'+p);
+    if (nav) nav.classList.toggle('active', p === id);
+  });
+  document.getElementById('page-title').textContent = TITLES[id] || id;
+  window.scrollTo(0, 0);
+}
+
+// helpers
+const g   = id => (document.getElementById(id)||{}).value || '';
+const csv = id => g(id).split(',').map(s=>s.trim()).filter(Boolean);
+const clr = id => { const el = document.getElementById(id); if(el){ el.className='output-box'; el.textContent='Cleared.'; } };
+const fmt = obj => JSON.stringify(obj, null, 2);
+
+function setOut(id, text, plain) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.className = 'output-box' + (plain ? ' plain' : '');
+  el.textContent = text;
+}
+
+async function runJSON(path, body, outId) {
+  const el = document.getElementById(outId);
+  if (!el) return;
+  el.className = 'output-box';
+  el.innerHTML = '<span class="loading">⏳ Waiting for response…</span>';
+  try {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const data = await r.json();
+    el.textContent = fmt(data);
+    if (!r.ok) el.innerHTML = '<span class="error">Error ' + r.status + ':\n' + fmt(data) + '</span>';
+  } catch(e) {
+    el.innerHTML = '<span class="error">Request failed: ' + e.message + '</span>';
+  }
+}
+
+async function runStream(path, body, outId) {
+  const el = document.getElementById(outId);
+  if (!el) return;
+  el.className = 'output-box plain';
+  el.textContent = '';
+  try {
+    const r = await fetch(path, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(()=>({}));
+      el.innerHTML = '<span class="error">Error ' + r.status + ': ' + (err.detail||'Unknown') + '</span>';
+      return;
+    }
+    const reader = r.body.getReader();
+    const dec = new TextDecoder();
+    while (true) {
+      const {done, value} = await reader.read();
+      if (done) break;
+      el.textContent += dec.decode(value, {stream:true});
+      el.scrollTop = el.scrollHeight;
+    }
+  } catch(e) {
+    el.innerHTML = '<span class="error">Stream failed: ' + e.message + '</span>';
+  }
+}
+
+function parseScores(id) {
+  try { return JSON.parse(g(id) || '{}'); } catch { return {}; }
+}
+
+async function runAnalytics() {
+  await runJSON('/analytics/progress', {
+    quiz_scores: parseScores('pr-scores'),
+    study_hours: {},
+    completed_chapters: csv('pr-chapters'),
+    revision_history: []
+  }, 'pr-out');
+}
+async function runDashboard() {
+  await runJSON('/analytics/dashboard', {
+    quiz_scores: parseScores('db-scores'),
+    study_hours: {}, completed_chapters: [], revision_history: []
+  }, 'db-out');
+}
+async function runRecommend() {
+  await runJSON('/analytics/recommendations', {
+    quiz_scores: parseScores('rc-scores'),
+    study_hours: {}, completed_chapters: [], revision_history: []
+  }, 'rc-out');
+}
+async function runNotify() {
+  const inactive = g('nt-inactive').split(',').map(s => {
+    const [t, d] = s.trim().split(':');
+    return t ? {topic: t.trim(), days: parseInt(d)||1} : null;
+  }).filter(Boolean);
+  await runJSON('/analytics/notifications', {
+    analytics: {}, exam_date: g('nt-date'),
+    inactive_topics: inactive, streak: parseInt(g('nt-streak'))||0
+  }, 'nt-out');
+}
+
+// health check
+async function checkServer() {
+  const badge = document.getElementById('server-badge');
+  try {
+    const r = await fetch('/health');
+    const d = await r.json();
+    badge.className = 'server-badge';
+    badge.textContent = '🟢 Running · watsonx ' + (d.watsonx_configured ? '✓' : '✗');
+  } catch {
+    badge.className = 'server-badge err';
+    badge.textContent = '🔴 Server error';
+  }
+}
+checkServer();
+setInterval(checkServer, 15000);
+</script>
+</body>
+</html>
